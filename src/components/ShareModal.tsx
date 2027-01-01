@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AtSign,
   Code2,
@@ -11,6 +12,8 @@ import {
   Share2,
   X,
 } from "lucide-react";
+import { useDialog } from "@/lib/use-dialog";
+import { sourceNameFromUrl } from "@/lib/source";
 
 export type ShareArticle = {
   title: string;
@@ -31,8 +34,11 @@ export default function ShareModal({
 }) {
   const [tab, setTab] = useState<"share" | "embed">("share");
   const [copied, setCopied] = useState<"link" | "embed" | null>(null);
+  const dialogRef = useDialog(open && !!article, onClose);
 
   if (!open || !article) return null;
+
+  const source = sourceNameFromUrl(article.link);
 
   const skimUrl =
     typeof window !== "undefined"
@@ -70,14 +76,18 @@ export default function ShareModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      className="animate-fade-in fixed inset-0 z-[70] flex items-end justify-center bg-[#070d24]/75 p-0 backdrop-blur-sm sm:items-center sm:p-6"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Share story"
         onClick={(e) => e.stopPropagation()}
-        className="animate-slideup flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-[#fff6e3] shadow-[0_24px_80px_rgba(0,0,0,0.5)] sm:rounded-[28px]"
+        className="animate-slideup flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[28px] bg-[#fff6e3] shadow-[var(--elev-lg)] sm:rounded-[28px]"
       >
         {/* header */}
         <div className="skim-doodle relative shrink-0 bg-[#0f1b3e] px-6 pb-5 pt-6">
@@ -99,7 +109,11 @@ export default function ShareModal({
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#ffc94d]">Share this story</p>
               <p className="mt-1 line-clamp-3 text-base font-bold leading-snug text-white">{article.title}</p>
-              {article.author && <p className="mt-1 text-xs font-semibold text-white/60">by {article.author} · Medium</p>}
+              {article.author && (
+                <p className="mt-1 text-xs font-semibold text-white/60">
+                  by {article.author} · {source}
+                </p>
+              )}
             </div>
           </div>
 
@@ -121,7 +135,10 @@ export default function ShareModal({
         </div>
 
         {/* body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div
+          className="skim-scroll flex-1 overflow-y-auto overscroll-contain px-6 py-6"
+          style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
+        >
           {tab === "share" ? (
             <>
               {/* primary actions */}
@@ -194,7 +211,8 @@ export default function ShareModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

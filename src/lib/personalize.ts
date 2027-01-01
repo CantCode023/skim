@@ -68,9 +68,10 @@ export function undismiss(articleId: string) {
   } catch {}
 }
 
-function recencyScore(pubDate: string): number {
+function recencyScore(pubDate: string | null): number {
+  if (!pubDate) return 25; // unknown date: neutral, neither fresh nor stale
   const t = new Date(pubDate).getTime();
-  if (isNaN(t)) return 0;
+  if (isNaN(t)) return 25;
   const ageDays = (Date.now() - t) / 86400000;
   if (ageDays < 0) return 100;
   if (ageDays < 2) return 80;

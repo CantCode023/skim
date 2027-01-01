@@ -8,7 +8,7 @@ export type Article = {
   title: string;
   link: string;
   author: string;
-  pubDate: string;
+  pubDate: string | null;
   thumbnail: string | null;
   snippet: string;
   categories: string[];
@@ -48,7 +48,7 @@ export async function fetchTagFeed(tag: string): Promise<Article[]> {
     const desc = item.description || item.contentEncoded || "";
     const thumb = extractThumb(desc) || extractThumb(item.contentEncoded || ""); const snippet = stripHtml(item.contentSnippet || desc).slice(0, 220); out.push({ id: item.guid || link, title: (item.title || "Untitled").trim(), link,
       author: (item.creator || item["dc:creator"] || "Unknown").trim(),
-      pubDate: item.pubDate || new Date().toISOString(),
+      pubDate: item.pubDate || null,
       thumbnail: thumb,
       snippet,
       categories: (item.categories || []).map(String),
@@ -79,7 +79,7 @@ export async function fetchUserFeed(handle: string): Promise<Article[]> {
       title: (item.title || "Untitled").trim(),
       link,
       author: (item.creator || item["dc:creator"] || clean).trim(),
-      pubDate: item.pubDate || new Date().toISOString(),
+      pubDate: item.pubDate || null,
       thumbnail: thumb,
       snippet,
       categories: (item.categories || []).map(String),
@@ -112,7 +112,8 @@ export async function fetchFeeds(tags: string[]): Promise<Article[]> {
     seen.add(key);
     return true;
   });
-  deduped.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+  const time = (d: string | null) => (d ? new Date(d).getTime() : 0);
+  deduped.sort((a, b) => time(b.pubDate) - time(a.pubDate));
   return deduped;
 }
 

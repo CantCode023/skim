@@ -1,21 +1,56 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bookmark, BookmarkCheck, Share, X } from "lucide-react";
+import {
+  ArrowRight,
+  Bookmark,
+  BookmarkCheck,
+  Clock,
+  Share2,
+  Sprout,
+  X,
+} from "lucide-react";
 import type { Article } from "@/lib/medium";
-import { articleCache, firstWords } from "@/lib/article-cache";
 import { toggleBookmark, isBookmarked } from "@/lib/bookmarks";
+import { formatDate, initials, sourceNameFromUrl } from "@/lib/source";
 import ShareModal from "./ShareModal";
-
-function prettyTag(tag: string): string {
-  if (!tag) return "Medium";
-  if (tag.startsWith("@")) return "Your post";
-  return tag.replace(/-/g, " ");
-}
+import TopicCover, { tagLabel } from "./TopicCover";
 
 function estReadMinutes(snippet: string, fallback = 5): number {
   const words = (snippet || "").split(/\s+/).filter(Boolean).length;
   return Math.max(3, Math.min(9, Math.round(words / 3) + 3 || fallback));
+}
+
+function IconButton({
+  label,
+  active = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={active}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e);
+      }}
+      className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors duration-200 active:scale-90 ${
+        active
+          ? "border-[#ffc94d] bg-[#ffc94d] text-[#0f1b3e] shadow-[0_8px_20px_-8px_rgba(255,180,40,0.9)]"
+          : "border-[var(--line-strong)] bg-white text-[#3a4470] hover:border-[#0f1b3e]/25 hover:bg-[#0f1b3e]/[0.05]"
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 function FeedCard({
@@ -29,51 +64,18 @@ function FeedCard({
   onBookmarkChange?: () => void;
   onDismiss?: (article: Article) => void;
 }) {
-  const [summary, setSummary] = useState<string>("");
-  const [loadingSummary, setLoadingSummary] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     setBookmarked(isBookmarked(article.id, article.link));
   }, [article.id, article.link]);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (articleCache.has(article.link)) {
-      const cached = articleCache.get(article.link);
-      if (cached?.bodyHtml) setSummary(firstWords(cached.bodyHtml));
-      else setSummary(article.snippet);
-      return;
-    }
-    setLoadingSummary(true);
-    fetch(`/api/article?url=${encodeURIComponent(article.link)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        articleCache.set(article.link, d);
-        if (cancelled) return;
-        if (d?.bodyHtml) setSummary(firstWords(d.bodyHtml));
-        else setSummary(article.snippet);
-      })
-      .catch(() => {
-        if (!cancelled) setSummary(article.snippet);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSummary(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [article.link, article.snippet]);
-
-  const readDate = new Date(article.pubDate).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-
+  const readDate = formatDate(article.pubDate);
   const readMin = estReadMinutes(article.snippet);
-  const tagLabel = prettyTag(article.tag);
+  const source = sourceNameFromUrl(article.link);
+  const tag = tagLabel(article.tag);
 
   const flipBookmark = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -82,127 +84,158 @@ function FeedCard({
     onBookmarkChange?.();
   };
 
+  const dismiss = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onDismiss?.(article);
+  };
+
   return (
     <>
-    <article
-      onClick={onOpen}
-      className="group relative min-h-[72vh] w-full cursor-pointer snap-start snap-stop-always overflow-hidden rounded-2xl bg-[#0f1b3e] text-white shadow-[var(--shadow-md)] transition-transform duration-300 hover:-translate-y-1"
-    >
-      {article.thumbnail ? (
-        <img
-          src={article.thumbnail}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-          loading="lazy"
+      <article className="group relative flex flex-col overflow-hidden rounded-[26px] border border-[#0f1b3e]/[0.07] bg-[var(--paper)] shadow-[var(--elev-sm)] transition-shadow duration-300 hover:shadow-[var(--elev-md)]">
+        {/* Whole-card tap target, sibling to content so no nested buttons */}
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Read “${article.title}”`}
+          className="card-stretch absolute inset-0 z-0 rounded-[26px]"
         />
-      ) : (
-        <div className="skim-doodle absolute inset-0 bg-[#18275a]" />
-      )}
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/[0.88] via-black/40 to-black/10" />
+        {/* Media */}
+        <div className="pointer-events-none relative z-10 h-44 w-full overflow-hidden sm:h-56">
+          {article.thumbnail && !imgError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={article.thumbnail}
+              alt=""
+              loading="lazy"
+              onError={() => setImgError(true)}
+              className="h-full w-full object-cover transition-transform duration-[900ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+            />
+          ) : (
+            <TopicCover tag={article.tag} />
+          )}
+        </div>
 
-      {/* actions in the top-right corner */}
-      <div className="absolute right-4 top-4 z-20 flex gap-2">
-        <div className="group/btn relative">
-          <button
-            type="button"
-            aria-label={bookmarked ? "Remove bookmark" : "Bookmark"}
-            title={bookmarked ? "Remove bookmark" : "Bookmark"}
-            onClick={flipBookmark}
-            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition hover:scale-110 active:scale-90 ${bookmarked ? "animate-pop bg-[#ffc94d] text-[#0f1b3e]" : "bg-black/40 text-white hover:bg-black/65"}`}
-          >
-            {bookmarked ? <BookmarkCheck className="h-4 w-4" strokeWidth={2} /> : <Bookmark className="h-4 w-4" strokeWidth={2} />}
-          </button>
-          <span className="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-bold text-white opacity-0 transition group-hover/btn:opacity-100">
-            {bookmarked ? "Remove bookmark" : "Bookmark"}
-          </span>
-        </div>
-        <div className="group/btn relative">
-          <button
-            type="button"
-            aria-label="Share"
-            title="Share"
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowShare(true);
-            }}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition hover:scale-110 hover:bg-black/70 active:scale-90"
-          >
-            <Share className="h-4 w-4" strokeWidth={2} />
-          </button>
-          <span className="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-bold text-white opacity-0 transition group-hover/btn:opacity-100">
-            Share
-          </span>
-        </div>
-        <div className="group/btn relative">
-          <button
-            type="button"
-            aria-label="Not interested"
-            title="Not interested"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDismiss?.(article);
-            }}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md transition hover:scale-110 hover:bg-black/70 active:scale-90"
-          >
-            <X className="h-4 w-4" strokeWidth={2} />
-          </button>
-          <span className="pointer-events-none absolute right-0 top-full mt-2 whitespace-nowrap rounded-full bg-black/80 px-2.5 py-1 text-[11px] font-bold text-white opacity-0 transition group-hover/btn:opacity-100">
-            Not interested
-          </span>
-        </div>
-      </div>
+        {/* Body */}
+        <div className="pointer-events-none relative z-10 flex flex-1 flex-col p-5 sm:p-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0f1b3e]/[0.06] px-2.5 py-1 text-[11px] font-extrabold text-[#3a4470]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0f1b3e]/50" aria-hidden="true" />
+              {source}
+            </span>
+            <span className="inline-flex items-center rounded-full bg-[#ffc94d]/25 px-2.5 py-1 text-[11px] font-extrabold text-[#7c5a10]">
+              {tag}
+            </span>
+            <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-[var(--ink-soft)]">
+              <Clock className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden="true" />
+              {readMin} min
+            </span>
+          </div>
 
-      <div className="relative z-10 flex min-h-[72vh] flex-col justify-end p-6 sm:p-8">
-        <div className="w-full">
-          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">
-            {tagLabel} · {readMin} min read
-          </p>
-          <h2 className="mt-2 text-[32px] font-bold leading-[1.1] tracking-tight text-white sm:text-[40px]">
+          <h3 className="mt-3 text-[21px] font-black leading-[1.18] tracking-[-0.015em] text-[#0f1b3e] line-clamp-3 sm:text-[25px]">
             {article.title}
-          </h2>
-          <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-white/85">
+          </h3>
+
+          <p className="mt-2 text-[14.5px] leading-[1.65] text-[var(--ink-soft)] line-clamp-3 sm:text-[15px]">
             {article.snippet}
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-white/75">
-            <span>{article.author}</span>
-            <span aria-hidden className="text-white/30">·</span>
-            <span>{readDate}</span>
-            <span aria-hidden className="text-white/30">·</span>
-            <span>Medium</span>
+          <div className="mt-3.5 flex min-w-0 items-center gap-2 text-[12.5px] font-bold text-[var(--ink-soft)]">
+            <span
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0f1b3e] text-[9px] font-black text-[#ffc94d]"
+              aria-hidden="true"
+            >
+              {initials(article.author)}
+            </span>
+            <span className="truncate">{article.author || "Unknown author"}</span>
+            {readDate && (
+              <>
+                <span className="text-[var(--ink-faint)]" aria-hidden="true">
+                  ·
+                </span>
+                <span className="shrink-0">{readDate}</span>
+              </>
+            )}
           </div>
 
-          {(summary || loadingSummary) && (
-            <div className="mt-4 rounded-xl border border-white/10 bg-black/45 p-4 backdrop-blur-md">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/60">Summary</p>
-              <p className="mt-1 line-clamp-3 text-[13px] leading-[1.65] text-white/90">
-                {loadingSummary && !summary ? "Loading summary…" : summary || article.snippet}
-              </p>
-            </div>
-          )}
-
-          <div className="mt-4">
+          <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--line)] pt-4">
             <span
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpen();
-              }}
-              className="inline-flex items-center gap-2 rounded-full bg-[#ffc94d] px-6 py-3 text-sm font-bold text-[#0f1b3e] shadow-[0_8px_20px_rgba(255,201,77,0.45)] transition hover:scale-[1.03] active:scale-[0.98]"
+              aria-hidden="true"
+              className="inline-flex items-center gap-2 rounded-full bg-[#0f1b3e] px-5 py-2.5 text-[13px] font-extrabold text-[#ffc94d] shadow-[0_12px_26px_-14px_rgba(15,27,62,0.8)]"
             >
-              Read now →
+              Read story
+              <ArrowRight
+                className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5"
+                strokeWidth={2.6}
+                aria-hidden="true"
+              />
             </span>
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              <IconButton
+                label={bookmarked ? "Remove bookmark" : "Bookmark story"}
+                active={bookmarked}
+                onClick={flipBookmark}
+              >
+                {bookmarked ? (
+                  <BookmarkCheck className="h-[18px] w-[18px] animate-pop" strokeWidth={2.2} />
+                ) : (
+                  <Bookmark className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                )}
+              </IconButton>
+              <IconButton label="Share story" onClick={() => setShowShare(true)}>
+                <Share2 className="h-[18px] w-[18px]" strokeWidth={2.2} />
+              </IconButton>
+              {onDismiss && (
+                <IconButton label="Not interested in this story" onClick={dismiss}>
+                  <X className="h-[18px] w-[18px]" strokeWidth={2.2} />
+                </IconButton>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </article>
+      </article>
 
       <ShareModal
         open={showShare}
-        article={{ title: article.title, link: article.link, snippet: article.snippet, thumbnail: article.thumbnail, author: article.author }}
+        article={{
+          title: article.title,
+          link: article.link,
+          snippet: article.snippet,
+          thumbnail: article.thumbnail,
+          author: article.author,
+        }}
         onClose={() => setShowShare(false)}
       />
     </>
+  );
+}
+
+export function FeedSkeleton({ count = 2 }: { count?: number }) {
+  return (
+    <div className="flex flex-col gap-6 sm:gap-8" aria-hidden="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={i}
+          className="overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--paper)] shadow-[var(--elev-sm)]"
+        >
+          <div className="skeleton h-44 w-full sm:h-56" />
+          <div className="space-y-3 p-5 sm:p-7">
+            <div className="flex gap-2">
+              <div className="skeleton h-6 w-20 rounded-full" />
+              <div className="skeleton h-6 w-24 rounded-full" />
+            </div>
+            <div className="skeleton h-7 w-11/12 rounded-lg" />
+            <div className="skeleton h-7 w-3/5 rounded-lg" />
+            <div className="skeleton h-4 w-full rounded" />
+            <div className="skeleton h-4 w-2/3 rounded" />
+            <div className="flex items-center justify-between pt-3">
+              <div className="skeleton h-11 w-32 rounded-full" />
+              <div className="skeleton h-10 w-32 rounded-full" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -220,7 +253,8 @@ export default function InfiniteFeed({
   hiddenIds,
   onUndoDismiss,
   title = "For You",
-  tags = [],
+  subtitle,
+  showHeader = true,
 }: {
   articles: Article[];
   hasMore: boolean;
@@ -235,45 +269,54 @@ export default function InfiniteFeed({
   hiddenIds?: string[];
   onUndoDismiss?: (id: string) => void;
   title?: string;
+  subtitle?: string;
+  showHeader?: boolean;
   tags?: string[];
 }) {
   const visibleArticles = hiddenIds?.length
     ? articles.filter((a) => !hiddenIds.includes(a.id) && !hiddenIds.includes(a.link))
     : articles;
+
   return (
     <div className="w-full">
-      <div className="flex flex-col gap-6">
+      {showHeader && (
+        <div className="mb-6">
+          <h2 className="text-[26px] font-black tracking-tight text-[#0f1b3e] sm:text-[30px]">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="mt-1 text-sm font-semibold text-[var(--ink-soft)]">{subtitle}</p>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-6 sm:gap-8">
         {visibleArticles.map((a, i) => (
           <div
-            key={a.id + i}
-            className="animate-rise"
-            style={{ animationDelay: `${Math.min(i, 5) * 90}ms` }}
+            key={a.id || a.link}
+            className="animate-rise-soft"
+            style={{ animationDelay: `${Math.min(i, 4) * 70}ms` }}
           >
-            <FeedCard article={a} onOpen={() => onOpen(a.link)} onDismiss={onDismiss} onBookmarkChange={onBookmarkChange} />
-            <div className="mt-6 flex items-center gap-4 text-[11px] font-bold uppercase tracking-[0.18em] text-[#0f1b3e]/60">
-              <span className="h-px flex-1 bg-[#0f1b3e]/15" />
-              <span>↓ scroll to discover the next article ↓</span>
-              <span className="h-px flex-1 bg-[#0f1b3e]/15" />
-            </div>
+            <FeedCard
+              article={a}
+              onOpen={() => onOpen(a.link)}
+              onDismiss={onDismiss}
+              onBookmarkChange={onBookmarkChange}
+            />
           </div>
         ))}
 
-        {hasMore && <div ref={sentinelRef} className="h-10" />}
+        {hasMore && <div ref={sentinelRef} className="h-10" aria-hidden="true" />}
 
-        {loadingMore && (
-          <div className="flex flex-col items-center gap-2 py-8 text-[#0f1b3e]/60">
-            <div className="animate-pulse text-2xl">✦</div>
-            <p className="font-display text-sm font-bold">Finding more reads from your topics…</p>
-          </div>
-        )}
+        {loadingMore && <FeedSkeleton count={1} />}
 
         {loadMoreError && !loadingMore && (
-          <div className="flex flex-col items-center gap-2 py-6 text-center">
-            <p className="text-sm font-semibold text-[#0f1b3e]/70">Couldn&apos;t load more — {loadMoreError}</p>
+          <div className="flex flex-col items-center gap-2 rounded-3xl border border-[var(--line)] bg-white/70 px-6 py-6 text-center">
+            <p className="text-sm font-bold text-[#0f1b3e]/75">Couldn&apos;t load more — {loadMoreError}</p>
             {onLoadMore && (
               <button
                 onClick={onLoadMore}
-                className="font-display rounded-full bg-[#0f1b3e] px-5 py-2 text-sm font-bold text-[#ffc94d]"
+                className="rounded-full bg-[#0f1b3e] px-5 py-2.5 text-sm font-extrabold text-[#ffc94d] transition-transform active:scale-95"
               >
                 Try again
               </button>
@@ -282,27 +325,31 @@ export default function InfiniteFeed({
         )}
 
         {exhausted && !loadingMore && (
-          <div className="flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-[#ffc94d]/60 bg-white/60 px-6 py-8 text-center">
-            <p className="text-3xl">🌱</p>
-            <p className="font-display text-lg font-bold text-[#0f1b3e]">You&apos;ve seen everything for now</p>
-            <p className="max-w-sm text-sm text-[#2b3352]">
-              Medium only returns the latest ~10 posts per topic. Pick more topics above to keep scrolling — new posts
-              will appear here as they publish.
+          <div className="flex flex-col items-center gap-3 rounded-[28px] border border-dashed border-[#e3b53f]/70 bg-white/70 px-6 py-10 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ffc94d]/25 text-[#a9760f]">
+              <Sprout className="h-7 w-7" strokeWidth={2} aria-hidden="true" />
+            </span>
+            <p className="text-xl font-black text-[#0f1b3e]">You&apos;re all caught up</p>
+            <p className="max-w-sm text-sm leading-relaxed text-[var(--ink-soft)]">
+              Medium returns the latest stories per topic. Toggle a few more topics above to keep
+              the feed fresh — new pieces appear as they&apos;re published.
             </p>
             {hiddenIds && hiddenIds.length > 0 && onUndoDismiss && (
               <button
                 onClick={() => hiddenIds.forEach((id) => onUndoDismiss(id))}
-                className="mt-2 text-xs font-bold text-[#0f1b3e]/60 underline underline-offset-4"
+                className="mt-1 text-xs font-extrabold text-[#0f1b3e]/70 underline decoration-[#ffc94d] decoration-2 underline-offset-4 transition-colors hover:text-[#0f1b3e]"
               >
-                Undo {hiddenIds.length} hidden {hiddenIds.length === 1 ? "article" : "articles"}
+                Undo {hiddenIds.length} hidden {hiddenIds.length === 1 ? "story" : "stories"}
               </button>
             )}
           </div>
         )}
 
         {!hasMore && !exhausted && !loadingMore && articles.length > 0 && (
-          <div className="flex items-center justify-center py-8">
-            <p className="font-display text-sm font-bold text-[#0f1b3e]/50">› Swipe for more inspiration ‹</p>
+          <div className="flex items-center justify-center gap-3 py-3 text-[11px] font-black uppercase tracking-[0.22em] text-[#0f1b3e]/40">
+            <span className="h-px w-10 bg-current opacity-30" aria-hidden="true" />
+            <span>End of this shelf</span>
+            <span className="h-px w-10 bg-current opacity-30" aria-hidden="true" />
           </div>
         )}
       </div>

@@ -93,7 +93,8 @@ export function useFeed(enabled = true) {
           return prev;
         }
         const merged = [...prev, ...fresh];
-        merged.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+        const time = (d: string | null) => (d ? new Date(d).getTime() : 0);
+        merged.sort((a, b) => time(b.pubDate) - time(a.pubDate));
         // reveal the fresh batch right away
         setVisibleCount((c) => Math.min(c + fresh.length, merged.length));
         return merged;

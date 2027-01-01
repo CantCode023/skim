@@ -18,8 +18,10 @@ export function loadBookmarks(): BookmarkEntry[] {
       .filter((b: any) => b && b.article && (b.article.link || b.article.id) && b.article.title)
       .map((b: any) => {
         const article = b.article;
-        const t = Date.parse(article.pubDate || "");
-        const pubDate = isNaN(t) ? new Date().toISOString() : new Date(t).toISOString();
+        const t = article.pubDate ? Date.parse(article.pubDate) : NaN;
+        // Keep genuinely unknown dates as null; the card hides the date instead of
+        // stamping every undated saved story with today.
+        const pubDate = isNaN(t) ? null : new Date(t).toISOString();
         return {
           ...b,
           article: {

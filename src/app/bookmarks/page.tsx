@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Bookmark } from "lucide-react";
 import Nav from "@/components/Nav";
+import PageHeader from "@/components/PageHeader";
 import InfiniteFeed from "@/components/Feed";
 import Reader from "@/components/Reader";
 import GoToTop from "@/components/GoToTop";
@@ -30,37 +33,46 @@ export default function BookmarksPage() {
   }
 
   return (
-    <div className="skim-doodle min-h-dvh bg-[#0f1b3e]">
-      <div className="sticky top-0 z-40 bg-[#0f1b3e]/95 backdrop-blur-md">
+    <div className="skim-doodle flex min-h-dvh flex-col bg-[#0f1b3e]">
+      <div className="sticky top-0 z-40 bg-[#0f1b3e]/95 backdrop-blur-sm">
         <Nav />
       </div>
 
-      <section className="mx-auto mt-2 max-w-6xl px-4 pb-6 pt-4 sm:px-6">
-        <div className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-[#ffc94d] via-[#ffc94d] to-[#ffb020] px-6 py-7 text-[#0f1b3e] shadow-[0_24px_60px_rgba(0,0,0,0.3)] sm:px-9 sm:py-9">
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#0f1b3e]/60">Saved for later</p>
-          <h1 className="mt-1 text-4xl font-bold sm:text-5xl">Bookmarks</h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#2b3352] sm:text-base">
-            Your private shelf — saved on this device only. Tap any card to read it, or tap the bookmark to remove it.
-          </p>
-          <span className="mt-3 inline-block text-xs font-bold text-[#0f1b3e]/60">
-            {articles.length} {articles.length === 1 ? "saved article" : "saved articles"}
-          </span>
-        </div>
-      </section>
+      <PageHeader
+        icon={
+          <Bookmark className="h-6 w-6" strokeWidth={2.3} aria-hidden="true" />
+        }
+        title="Bookmarks"
+        description="Your private shelf — saved on this device only. Tap a story to read it, or tap the bookmark again to remove it."
+      >
+        <span className="tnum inline-flex items-center rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-extrabold text-[var(--mist)]">
+          {articles.length} saved {articles.length === 1 ? "story" : "stories"}
+        </span>
+      </PageHeader>
 
-      <section className="relative mt-6 rounded-t-[32px] bg-[#fff6e3] px-4 pb-16 pt-10 sm:px-6">
-        <div className="mx-auto mt-2 max-w-5xl">
-          {articles.length === 0 && (
-            <div className="rounded-3xl border-2 border-dashed border-[#ffc94d]/60 bg-white/60 p-8 text-center">
-              <p className="text-4xl">🔖</p>
-              <p className="font-display mt-2 text-xl font-bold text-[#0f1b3e]">Nothing saved yet</p>
-              <p className="mt-1 text-sm text-[#2b3352]">
-                Tap the bookmark icon at the top-right of any story to save it here.
+      <section className="relative flex-1 rounded-t-[32px] bg-[#fff6e3] px-4 pb-16 pt-10 sm:px-6">
+        <div className="mx-auto max-w-3xl">
+          {articles.length === 0 ? (
+            <div className="px-1 py-10 sm:py-14">
+              <div className="flex items-center gap-3">
+                <Bookmark className="h-7 w-7 shrink-0 text-[#c08a1e]" strokeWidth={2.1} aria-hidden="true" />
+                <h2 className="text-xl font-black tracking-tight text-[#0f1b3e] sm:text-2xl">
+                  Nothing saved yet
+                </h2>
+              </div>
+              <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[var(--ink-soft)]">
+                Tap the bookmark icon on any story to keep it here for later. No account, no sync —
+                just this device.
               </p>
+              <Link
+                href="/"
+                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#0f1b3e] px-6 py-3 text-sm font-extrabold text-[#ffc94d] shadow-[var(--elev-sm)] transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98]"
+              >
+                Find stories to save
+                <ArrowRight className="h-4 w-4" strokeWidth={2.6} aria-hidden="true" />
+              </Link>
             </div>
-          )}
-
-          {articles.length > 0 && (
+          ) : (
             <InfiniteFeed
               articles={articles}
               hasMore={false}
@@ -71,13 +83,14 @@ export default function BookmarksPage() {
               onOpen={setReaderUrl}
               onBookmarkChange={() => setEntries(loadBookmarks())}
               title="Your shelf"
+              subtitle="Everything you saved, ready to re-read."
               tags={[]}
             />
           )}
         </div>
       </section>
 
-      <footer className="bg-[#fff6e3] pb-10 pt-2 text-center text-sm text-[#0f1b3e]/50">
+      <footer className="bg-[#fff6e3] px-4 pb-28 pt-2 text-center text-sm font-semibold text-[var(--ink-soft)] md:pb-10">
         Skim · Swipe. Read. Grow. · Kept on this device.
       </footer>
 
